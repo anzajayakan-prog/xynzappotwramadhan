@@ -1,0 +1,62 @@
+name: Build Xynz APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Ekstrak Xynz.zip
+        run: |
+          rm -rf _src && mkdir _src
+          unzip -q -o Xynz.zip -d _src
+          ROOT=$(dirname "$(find _src -name settings.gradle.kts | head -n 1)")
+          echo "ROOT=$ROOT" >> "$GITHUB_ENV"
+
+      - name: Unduh GSAP, Lenis, Motion (offline di dalam APK)
+        run: |
+          LIB="$ROOT/app/src/main/assets/www/lib"
+          mkdir -p "$LIB"
+          curl -fsSL -o "$LIB/gsap.min.js"  https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js  || echo "gsap gagal, pakai CDN saat runtime"
+          curl -fsSL -o "$LIB/lenis.min.js" https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.min.js || echo "lenis gagal, pakai CDN saat runtime"
+          curl -fsSL -o "$LIB/motion.js"    https://cdn.jsdelivr.net/npm/motion@11.11.13/dist/motion.js || echo "motion gagal, pakai CDN saat runtime"
+          find "$LIB" -type f -size 0 -delete
+          ls -la "$LIB"
+
+      - name: Buat kunci penanda tangan untuk APK hasil HTML/URL to APK
+        run: |
+          mkdir -p "$ROOT/app/src/main/assets/gen"
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 10000 -subj "/CN=Xynz Generated App"
+          openssl pkcs8 -topk8 -nocrypt -in key.pem -outform DER -out "$ROOT/app/src/main/assets/gen/gen.key"
+          openssl x509 -in cert.pem -outform DER -out "$ROOT/app/src/main/assets/gen/gen.crt"
+          rm -f key.pem cert.pem
+
+      - name: Build template APK (wrapper)
+        working-directory: ${{ env.ROOT }}
+        run: |
+          gradle :wrapper:assembleDebug --no-daemon
+          cp wrapper/build/outputs/apk/debug/wrapper-debug.apk app/src/main/assets/template.apk
+          ls -la app/src/main/assets/
+
+      - name: Build APK Xynz
+        working-directory: ${{ env.ROOT }}
+        run: gradle :app:assembleDebug --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Xynz-APK
+          path: ${{ env.ROOT }}/app/build/outputs/apk/debug/*.apk
