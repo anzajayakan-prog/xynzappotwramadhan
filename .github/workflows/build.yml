@@ -7,7 +7,7 @@ on:
       - main
       - master
     paths:
-      - 'source.zip'
+      - 'Xynz.zip'
       - '.github/workflows/build.yml'
 
 jobs:
@@ -24,11 +24,11 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Extract source.zip
+      - name: Extract Xynz.zip
         run: |
-          test -f source.zip
+          test -f Xynz.zip
           mkdir -p project
-          unzip -o source.zip -d project
+          unzip -o Xynz.zip -d project
 
           if [ -f project/Xynz/settings.gradle.kts ]; then
             cp -a project/Xynz/. .
